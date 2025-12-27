@@ -1,0 +1,618 @@
+import { Request, Response } from 'express';
+import { eq, and, desc, gte, or, inArray, sql, count } from 'drizzle-orm';
+import { db, posts, tags } from '../config/database.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+
+// Helper to check if it's night mode time (10 PM - 2 AM)
+const isNightModeTime = (): boolean => {
+  const hour = new Date().getHours();
+  return hour >= 22 || hour < 2;
+};
+
+// Default tags (fallback if no tags in database)
+const defaultTags = [
+  { slug: 'sexual-confession', name: 'Sexual Confession', nameTelugu: 'లైంగిక ఒప్పుకోలు' },
+  { slug: 'fantasy-kinks', name: 'Fantasy / Kinks', nameTelugu: 'ఫాంటసీ' },
+  { slug: 'relationship-affair', name: 'Relationship', nameTelugu: 'సంబంధం' },
+  { slug: 'guilt-regret', name: 'Guilt / Regret', nameTelugu: 'అపరాధ భావం' },
+  { slug: 'cheating', name: 'Cheating', nameTelugu: 'మోసం' },
+  { slug: 'one-night-story', name: 'One Night Story', nameTelugu: 'ఒక రాత్రి కథ' },
+  { slug: 'adult-advice', name: 'Adult Advice', nameTelugu: 'పెద్దల సలహా' },
+  { slug: 'dark-thoughts', name: 'Dark Thoughts', nameTelugu: 'చీకటి ఆలోచనలు' },
+  { slug: 'curiosity-question', name: 'Curiosity / Question', nameTelugu: 'ఆసక్తి / ప్రశ్న' },
+];
+
+// Get available tags for posting (public)
+export const getAvailableTags = asyncHandler(
+  async (req: Request, res: Response) => {
+    try {
+      // Try to get tags from database
+      const tagsList = await db
+        .select()
+        .from(tags)
+        .where(eq(tags.isActive, true))
+        .orderBy(desc(tags.postCount));
+
+      if (tagsList.length > 0) {
+        res.json({
+          success: true,
+          data: {
+            tags: tagsList.map((tag) => ({
+              id: tag.slug,
+              slug: tag.slug,
+              name: tag.name,
+              nameTelugu: tag.nameTelugu,
+              description: tag.description,
+              color: tag.color,
+              postCount: tag.postCount,
+            })),
+          },
+        });
+      } else {
+        // Return default tags if no tags in database
+        res.json({
+          success: true,
+          data: {
+            tags: defaultTags.map((tag) => ({
+              id: tag.slug,
+              slug: tag.slug,
+              name: tag.name,
+              nameTelugu: tag.nameTelugu,
+              description: null,
+              color: '#6366f1',
+              postCount: 0,
+            })),
+          },
+        });
+      }
+    } catch (error) {
+      // If tags table doesn't exist yet, return default tags
+      res.json({
+        success: true,
+        data: {
+          tags: defaultTags.map((tag) => ({
+            id: tag.slug,
+            slug: tag.slug,
+            name: tag.name,
+            nameTelugu: tag.nameTelugu,
+            description: null,
+            color: '#6366f1',
+            postCount: 0,
+          })),
+        },
+      });
+    }
+  }
+);
+
+// Default items per page for optimal performance
+const DEFAULT_PAGE_SIZE = 15;
+
+// Get latest feed
+export const getLatestFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    const postsList = await db.query.posts.findMany({
+      where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
+      orderBy: [desc(posts.createdAt)],
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
+
+// Get trending feed (based on engagement in last 24 hours)
+export const getTrendingFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    // Use raw SQL for complex aggregation
+    const postsList = await db.query.posts.findMany({
+      where: and(
+        eq(posts.isDeleted, false),
+        eq(posts.isSoftDeleted, false),
+        gte(posts.createdAt, oneDayAgo)
+      ),
+      orderBy: [
+        desc(
+          sql`${posts.upvotes} + ${posts.commentCount} * 2 + ${posts.reactionRelatable} + ${posts.reactionHot} + ${posts.reactionFeltThis}`
+        ),
+        desc(posts.createdAt),
+      ],
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.isDeleted, false),
+          eq(posts.isSoftDeleted, false),
+          gte(posts.createdAt, oneDayAgo)
+        )
+      );
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
+
+// Get most relatable feed
+export const getMostRelatableFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    const postsList = await db.query.posts.findMany({
+      where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
+      orderBy: [desc(posts.reactionRelatable), desc(posts.createdAt)],
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
+
+// Get most commented feed
+export const getMostCommentedFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    const postsList = await db.query.posts.findMany({
+      where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
+      orderBy: [desc(posts.commentCount), desc(posts.createdAt)],
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
+
+// Get posts by tag
+export const getByTag = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { tag } = req.params;
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const sort = (req.query.sort as string) || 'latest';
+    const offset = (page - 1) * limit;
+
+    // Determine sort order based on sort parameter
+    let orderByClause;
+    switch (sort) {
+      case 'trending':
+        orderByClause = [
+          desc(
+            sql`${posts.upvotes} + ${posts.commentCount} * 2 + ${posts.reactionRelatable} + ${posts.reactionHot}`
+          ),
+          desc(posts.createdAt),
+        ];
+        break;
+      case 'top':
+        orderByClause = [desc(sql`${posts.upvotes} - ${posts.downvotes}`), desc(posts.createdAt)];
+        break;
+      case 'latest':
+      default:
+        orderByClause = [desc(posts.createdAt)];
+        break;
+    }
+
+    // Use JSON contains for tags array
+    const postsList = await db.query.posts.findMany({
+      where: and(
+        eq(posts.isDeleted, false),
+        eq(posts.isSoftDeleted, false),
+        sql`${posts.tags} @> ${JSON.stringify([tag])}::jsonb`
+      ),
+      orderBy: orderByClause,
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.isDeleted, false),
+          eq(posts.isSoftDeleted, false),
+          sql`${posts.tags} @> ${JSON.stringify([tag])}::jsonb`
+        )
+      );
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        tag,
+        sort,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
+
+// Search posts with PostgreSQL full-text search
+export const searchPosts = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { q, sort } = req.query;
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    if (!q || typeof q !== 'string' || q.trim().length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'Search query must be at least 2 characters',
+      });
+    }
+
+    const searchQuery = q.trim();
+
+    // Determine sort order: 'new', 'top', 'comments', or 'relevance' (default)
+    const sortBy = (sort as string) || 'relevance';
+
+    // Build ORDER BY clause based on sort parameter
+    let orderByClause: string;
+    switch (sortBy) {
+      case 'new':
+        orderByClause = 'p.created_at DESC';
+        break;
+      case 'top':
+        orderByClause = '(p.upvotes - p.downvotes) DESC, p.created_at DESC';
+        break;
+      case 'comments':
+        orderByClause = 'p.comment_count DESC, p.created_at DESC';
+        break;
+      case 'relevance':
+      default:
+        orderByClause = 'CASE WHEN p.search_vector @@ sq.query THEN ts_rank_cd(p.search_vector, sq.query, 32) ELSE 0 END DESC, p.created_at DESC';
+        break;
+    }
+
+    // Use websearch_to_tsquery for natural language search with typo tolerance
+    // Falls back to plainto_tsquery if websearch fails
+    const searchResults = await db.execute(sql.raw(`
+      WITH search_query AS (
+        SELECT
+          COALESCE(
+            websearch_to_tsquery('english', '${searchQuery.replace(/'/g, "''")}'),
+            plainto_tsquery('english', '${searchQuery.replace(/'/g, "''")}')
+          ) AS query
+      ),
+      ranked_posts AS (
+        SELECT
+          p.id,
+          p.author_id,
+          p.author_alias,
+          p.content,
+          p.content_translated_telugu,
+          p.content_translated_english,
+          p.images,
+          p.tags,
+          p.nsfw_level,
+          p.mood,
+          p.advice_mode,
+          p.expiry_option,
+          p.expires_at,
+          p.is_story,
+          p.upvotes,
+          p.downvotes,
+          p.reaction_relatable,
+          p.reaction_hot,
+          p.reaction_felt_this,
+          p.reaction_curious,
+          p.reaction_sad,
+          p.reaction_too_much,
+          p.comment_count,
+          p.created_at,
+          p.updated_at,
+          u.id AS user_id,
+          u.username,
+          ts_rank_cd(p.search_vector, sq.query, 32) AS rank,
+          ts_headline(
+            'english',
+            p.content,
+            sq.query,
+            'StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3, HighlightAll=FALSE, MaxFragments=2, FragmentDelimiter= ... '
+          ) AS snippet
+        FROM posts p
+        CROSS JOIN search_query sq
+        LEFT JOIN users u ON p.author_id = u.id
+        WHERE
+          p.is_deleted = false
+          AND p.is_soft_deleted = false
+          AND (
+            p.search_vector @@ sq.query
+            OR p.content ILIKE '%${searchQuery.replace(/'/g, "''")}%'
+          )
+        ORDER BY ${orderByClause}
+      )
+      SELECT * FROM ranked_posts
+      LIMIT ${limit}
+      OFFSET ${offset}
+    `));
+
+    // Get total count for pagination
+    const countResult = await db.execute(sql.raw(`
+      WITH search_query AS (
+        SELECT
+          COALESCE(
+            websearch_to_tsquery('english', '${searchQuery.replace(/'/g, "''")}'),
+            plainto_tsquery('english', '${searchQuery.replace(/'/g, "''")}')
+          ) AS query
+      )
+      SELECT COUNT(*) as total
+      FROM posts p
+      CROSS JOIN search_query sq
+      WHERE
+        p.is_deleted = false
+        AND p.is_soft_deleted = false
+        AND (
+          p.search_vector @@ sq.query
+          OR p.content ILIKE '%${searchQuery.replace(/'/g, "''")}%'
+        )
+    `));
+
+    const total = parseInt((countResult.rows[0] as any)?.total || '0', 10);
+
+    // Transform results to match the expected Post format
+    const transformedPosts = (searchResults.rows as any[]).map((row) => ({
+      id: row.id,
+      authorId: row.author_id,
+      authorAlias: row.author_alias,
+      content: row.content,
+      contentTranslatedTelugu: row.content_translated_telugu,
+      contentTranslatedEnglish: row.content_translated_english,
+      images: row.images,
+      tags: row.tags,
+      nsfwLevel: row.nsfw_level,
+      mood: row.mood,
+      adviceMode: row.advice_mode,
+      expiryOption: row.expiry_option,
+      expiresAt: row.expires_at,
+      isStory: row.is_story,
+      upvotes: row.upvotes,
+      downvotes: row.downvotes,
+      reactionRelatable: row.reaction_relatable,
+      reactionHot: row.reaction_hot,
+      reactionFeltThis: row.reaction_felt_this,
+      reactionCurious: row.reaction_curious,
+      reactionSad: row.reaction_sad,
+      reactionTooMuch: row.reaction_too_much,
+      commentCount: row.comment_count,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      author: {
+        id: row.user_id,
+        username: row.username,
+      },
+      // Search-specific fields
+      snippet: row.snippet,
+      relevanceScore: row.rank,
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        posts: transformedPosts,
+        query: searchQuery,
+        sort: sortBy,
+        pagination: {
+          page,
+          limit,
+          total,
+          pages: Math.ceil(total / limit),
+        },
+      },
+    });
+  }
+);
+
+// Search suggestions (autocomplete)
+export const getSearchSuggestions = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { q } = req.query;
+
+    if (!q || typeof q !== 'string' || q.trim().length < 2) {
+      return res.json({
+        success: true,
+        data: { suggestions: [] },
+      });
+    }
+
+    const searchQuery = q.trim();
+
+    // Get unique tags and moods that match the query
+    const suggestions = await db.execute(sql`
+      WITH tag_matches AS (
+        SELECT DISTINCT jsonb_array_elements_text(tags) as suggestion, 'tag' as type
+        FROM posts
+        WHERE
+          is_deleted = false
+          AND is_soft_deleted = false
+          AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(tags) t
+            WHERE t ILIKE ${'%' + searchQuery + '%'}
+          )
+        LIMIT 5
+      ),
+      content_matches AS (
+        SELECT DISTINCT
+          SUBSTRING(content FROM 1 FOR 50) || '...' as suggestion,
+          'content' as type
+        FROM posts
+        WHERE
+          is_deleted = false
+          AND is_soft_deleted = false
+          AND content ILIKE ${'%' + searchQuery + '%'}
+        LIMIT 5
+      )
+      SELECT suggestion, type FROM tag_matches
+      UNION ALL
+      SELECT suggestion, type FROM content_matches
+      LIMIT 10
+    `);
+
+    res.json({
+      success: true,
+      data: {
+        suggestions: (suggestions.rows as any[]).map((row) => ({
+          text: row.suggestion,
+          type: row.type,
+        })),
+      },
+    });
+  }
+);
+
+// Night mode feed (emotional/NSFW heavy)
+export const getNightModeFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    // Prioritize explicit content and emotional tags during night hours
+    const nightTags = [
+      'sexual-confession',
+      'fantasy-kinks',
+      'one-night-story',
+      'guilt-regret',
+      'dark-thoughts',
+    ];
+
+    const whereCondition = and(
+      eq(posts.isDeleted, false),
+      eq(posts.isSoftDeleted, false),
+      or(
+        sql`${posts.tags} ?| ${sql.raw(`ARRAY[${nightTags.map(t => `'${t}'`).join(',')}]`)}`,
+        inArray(posts.nsfwLevel, ['explicit', 'extreme']),
+        inArray(posts.mood, ['horny', 'lonely', 'guilty'])
+      )
+    );
+
+    const postsList = await db.query.posts.findMany({
+      where: whereCondition,
+      orderBy: [desc(posts.createdAt)],
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(whereCondition);
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        isNightMode: isNightModeTime(),
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
