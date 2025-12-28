@@ -1,6 +1,7 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import { connectDB, checkDBConnection } from './config/database.js';
@@ -66,6 +67,20 @@ app.options('*', cors(corsOptions));
 // Security middleware (after CORS)
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+
+// Compression middleware - reduces response size by 60-80%
+app.use(compression({
+  level: 6, // Balanced compression level (1-9)
+  threshold: 1024, // Only compress responses > 1KB
+  filter: (req, res) => {
+    // Don't compress if client doesn't accept it
+    if (req.headers['x-no-compression']) {
+      return false;
+    }
+    // Use compression's default filter
+    return compression.filter(req, res);
+  }
 }));
 
 // Rate limiting

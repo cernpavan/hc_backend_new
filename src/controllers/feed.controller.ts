@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { eq, and, desc, gte, or, inArray, sql, count } from 'drizzle-orm';
 import { db, posts, tags } from '../config/database.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { cache, feedCacheKeys, CACHE_TTL } from '../config/redis.js';
 
 // Helper to check if it's night mode time (10 PM - 2 AM)
 const isNightModeTime = (): boolean => {
@@ -108,6 +109,13 @@ export const getDefaultFeed = asyncHandler(
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
     const offset = (page - 1) * limit;
 
+    // Check cache first
+    const cacheKey = feedCacheKeys.default(page);
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
     // Use 7-day window for trending (with 6-hour decay cycle)
     const sevenDaysAgo = new Date(Date.now() - 7 * DAY_IN_MS);
 
@@ -157,40 +165,61 @@ export const getDefaultFeed = asyncHandler(
         },
       });
 
-      const [{ total }] = await db
-        .select({ total: count() })
-        .from(posts)
-        .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+      // Get count from cache or compute (only on page 1)
+      const countCacheKey = feedCacheKeys.count('latest');
+      let total = await cache.get<number>(countCacheKey);
+      if (total === null) {
+        const [{ total: dbTotal }] = await db
+          .select({ total: count() })
+          .from(posts)
+          .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+        total = dbTotal;
+        await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+      }
 
-      return res.json({
+      const response = {
         success: true,
         data: {
           posts: latestPosts,
           feedType: 'latest_fallback',
           pagination: { page, limit, total, pages: Math.ceil(total / limit) },
         },
-      });
+      };
+      await cache.set(cacheKey, response, CACHE_TTL.FEED);
+      return res.json(response);
     }
 
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(posts)
-      .where(
-        and(
-          eq(posts.isDeleted, false),
-          eq(posts.isSoftDeleted, false),
-          gte(posts.createdAt, sevenDaysAgo)
-        )
-      );
+    // Get count from cache or compute (only compute fresh on page 1)
+    const countCacheKey = feedCacheKeys.count('trending');
+    let total = await cache.get<number>(countCacheKey);
+    if (total === null || page === 1) {
+      const [{ total: dbTotal }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(
+          and(
+            eq(posts.isDeleted, false),
+            eq(posts.isSoftDeleted, false),
+            gte(posts.createdAt, sevenDaysAgo)
+          )
+        );
+      total = dbTotal;
+      await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+    }
 
-    res.json({
+    const response = {
       success: true,
       data: {
         posts: postsList,
         feedType: 'trending',
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
-    });
+    };
+
+    // Cache the response
+    await cache.set(cacheKey, response, CACHE_TTL.FEED);
+
+    res.json(response);
   }
 );
 
@@ -200,6 +229,13 @@ export const getLatestFeed = asyncHandler(
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
     const offset = (page - 1) * limit;
+
+    // Check cache first
+    const cacheKey = feedCacheKeys.latest(page);
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
 
     const postsList = await db.query.posts.findMany({
       where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
@@ -216,18 +252,28 @@ export const getLatestFeed = asyncHandler(
       },
     });
 
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(posts)
-      .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+    // Get count from cache or compute
+    const countCacheKey = feedCacheKeys.count('latest');
+    let total = await cache.get<number>(countCacheKey);
+    if (total === null) {
+      const [{ total: dbTotal }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+      total = dbTotal;
+      await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+    }
 
-    res.json({
+    const response = {
       success: true,
       data: {
         posts: postsList,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
-    });
+    };
+
+    await cache.set(cacheKey, response, CACHE_TTL.FEED);
+    res.json(response);
   }
 );
 
@@ -237,6 +283,13 @@ export const getTrendingFeed = asyncHandler(
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
     const offset = (page - 1) * limit;
+
+    // Check cache first
+    const cacheKey = feedCacheKeys.trending(page);
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
 
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
@@ -265,24 +318,34 @@ export const getTrendingFeed = asyncHandler(
       },
     });
 
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(posts)
-      .where(
-        and(
-          eq(posts.isDeleted, false),
-          eq(posts.isSoftDeleted, false),
-          gte(posts.createdAt, oneDayAgo)
-        )
-      );
+    // Get count from cache or compute
+    const countCacheKey = feedCacheKeys.count('trending24h');
+    let total = await cache.get<number>(countCacheKey);
+    if (total === null) {
+      const [{ total: dbTotal }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(
+          and(
+            eq(posts.isDeleted, false),
+            eq(posts.isSoftDeleted, false),
+            gte(posts.createdAt, oneDayAgo)
+          )
+        );
+      total = dbTotal;
+      await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+    }
 
-    res.json({
+    const response = {
       success: true,
       data: {
         posts: postsList,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
-    });
+    };
+
+    await cache.set(cacheKey, response, CACHE_TTL.FEED);
+    res.json(response);
   }
 );
 
@@ -292,6 +355,13 @@ export const getMostRelatableFeed = asyncHandler(
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
     const offset = (page - 1) * limit;
+
+    // Check cache first
+    const cacheKey = feedCacheKeys.relatable(page);
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
 
     const postsList = await db.query.posts.findMany({
       where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
@@ -308,18 +378,28 @@ export const getMostRelatableFeed = asyncHandler(
       },
     });
 
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(posts)
-      .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+    // Use cached latest count (same filter)
+    const countCacheKey = feedCacheKeys.count('latest');
+    let total = await cache.get<number>(countCacheKey);
+    if (total === null) {
+      const [{ total: dbTotal }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+      total = dbTotal;
+      await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+    }
 
-    res.json({
+    const response = {
       success: true,
       data: {
         posts: postsList,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
-    });
+    };
+
+    await cache.set(cacheKey, response, CACHE_TTL.FEED);
+    res.json(response);
   }
 );
 
@@ -329,6 +409,13 @@ export const getMostCommentedFeed = asyncHandler(
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
     const offset = (page - 1) * limit;
+
+    // Check cache first
+    const cacheKey = feedCacheKeys.commented(page);
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
 
     const postsList = await db.query.posts.findMany({
       where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
@@ -345,18 +432,28 @@ export const getMostCommentedFeed = asyncHandler(
       },
     });
 
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(posts)
-      .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+    // Use cached latest count (same filter)
+    const countCacheKey = feedCacheKeys.count('latest');
+    let total = await cache.get<number>(countCacheKey);
+    if (total === null) {
+      const [{ total: dbTotal }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+      total = dbTotal;
+      await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+    }
 
-    res.json({
+    const response = {
       success: true,
       data: {
         posts: postsList,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
-    });
+    };
+
+    await cache.set(cacheKey, response, CACHE_TTL.FEED);
+    res.json(response);
   }
 );
 
@@ -448,111 +545,154 @@ export const searchPosts = asyncHandler(
     }
 
     const searchQuery = q.trim();
+    // SECURITY: Create ILIKE pattern safely
+    const ilikePart = `%${searchQuery}%`;
 
     // Determine sort order: 'new', 'top', 'comments', or 'relevance' (default)
     const sortBy = (sort as string) || 'relevance';
 
-    // Build ORDER BY clause based on sort parameter
-    let orderByClause: string;
-    switch (sortBy) {
-      case 'new':
-        orderByClause = 'p.created_at DESC';
-        break;
-      case 'top':
-        orderByClause = '(p.upvotes - p.downvotes) DESC, p.created_at DESC';
-        break;
-      case 'comments':
-        orderByClause = 'p.comment_count DESC, p.created_at DESC';
-        break;
-      case 'relevance':
-      default:
-        orderByClause = 'CASE WHEN p.search_vector @@ sq.query THEN ts_rank_cd(p.search_vector, sq.query, 32) ELSE 0 END DESC, p.created_at DESC';
-        break;
-    }
+    // SECURITY FIX: Use parameterized queries instead of string interpolation
+    // Build different queries based on sort to avoid dynamic ORDER BY (SQL injection risk)
+    let searchResults;
+    let countResult;
 
-    // Use websearch_to_tsquery for natural language search with typo tolerance
-    // Falls back to plainto_tsquery if websearch fails
-    const searchResults = await db.execute(sql.raw(`
-      WITH search_query AS (
-        SELECT
-          COALESCE(
-            websearch_to_tsquery('english', '${searchQuery.replace(/'/g, "''")}'),
-            plainto_tsquery('english', '${searchQuery.replace(/'/g, "''")}')
+    if (sortBy === 'new') {
+      // Sort by newest first
+      searchResults = await db.execute(sql`
+        WITH search_query AS (
+          SELECT COALESCE(
+            websearch_to_tsquery('english', ${searchQuery}),
+            plainto_tsquery('english', ${searchQuery})
           ) AS query
-      ),
-      ranked_posts AS (
+        )
         SELECT
-          p.id,
-          p.author_id,
-          p.author_alias,
-          p.content,
-          p.content_translated_telugu,
-          p.content_translated_english,
-          p.images,
-          p.tags,
-          p.nsfw_level,
-          p.mood,
-          p.advice_mode,
-          p.expiry_option,
-          p.expires_at,
-          p.is_story,
-          p.upvotes,
-          p.downvotes,
-          p.reaction_relatable,
-          p.reaction_hot,
-          p.reaction_felt_this,
-          p.reaction_curious,
-          p.reaction_sad,
-          p.reaction_too_much,
-          p.comment_count,
-          p.created_at,
-          p.updated_at,
-          u.id AS user_id,
-          u.username,
+          p.id, p.author_id, p.author_alias, p.content,
+          p.content_translated_telugu, p.content_translated_english,
+          p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
+          p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
+          p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
+          p.reaction_curious, p.reaction_sad, p.reaction_too_much,
+          p.comment_count, p.created_at, p.updated_at,
+          u.id AS user_id, u.username,
           ts_rank_cd(p.search_vector, sq.query, 32) AS rank,
-          ts_headline(
-            'english',
-            p.content,
-            sq.query,
+          ts_headline('english', p.content, sq.query,
             'StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3, HighlightAll=FALSE, MaxFragments=2, FragmentDelimiter= ... '
           ) AS snippet
         FROM posts p
         CROSS JOIN search_query sq
         LEFT JOIN users u ON p.author_id = u.id
-        WHERE
-          p.is_deleted = false
-          AND p.is_soft_deleted = false
-          AND (
-            p.search_vector @@ sq.query
-            OR p.content ILIKE '%${searchQuery.replace(/'/g, "''")}%'
-          )
-        ORDER BY ${orderByClause}
-      )
-      SELECT * FROM ranked_posts
-      LIMIT ${limit}
-      OFFSET ${offset}
-    `));
-
-    // Get total count for pagination
-    const countResult = await db.execute(sql.raw(`
-      WITH search_query AS (
-        SELECT
-          COALESCE(
-            websearch_to_tsquery('english', '${searchQuery.replace(/'/g, "''")}'),
-            plainto_tsquery('english', '${searchQuery.replace(/'/g, "''")}')
+        WHERE p.is_deleted = false AND p.is_soft_deleted = false
+          AND (p.search_vector @@ sq.query OR p.content ILIKE ${ilikePart})
+        ORDER BY p.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `);
+    } else if (sortBy === 'top') {
+      // Sort by score (upvotes - downvotes)
+      searchResults = await db.execute(sql`
+        WITH search_query AS (
+          SELECT COALESCE(
+            websearch_to_tsquery('english', ${searchQuery}),
+            plainto_tsquery('english', ${searchQuery})
           ) AS query
+        )
+        SELECT
+          p.id, p.author_id, p.author_alias, p.content,
+          p.content_translated_telugu, p.content_translated_english,
+          p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
+          p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
+          p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
+          p.reaction_curious, p.reaction_sad, p.reaction_too_much,
+          p.comment_count, p.created_at, p.updated_at,
+          u.id AS user_id, u.username,
+          ts_rank_cd(p.search_vector, sq.query, 32) AS rank,
+          ts_headline('english', p.content, sq.query,
+            'StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3, HighlightAll=FALSE, MaxFragments=2, FragmentDelimiter= ... '
+          ) AS snippet
+        FROM posts p
+        CROSS JOIN search_query sq
+        LEFT JOIN users u ON p.author_id = u.id
+        WHERE p.is_deleted = false AND p.is_soft_deleted = false
+          AND (p.search_vector @@ sq.query OR p.content ILIKE ${ilikePart})
+        ORDER BY (p.upvotes - p.downvotes) DESC, p.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `);
+    } else if (sortBy === 'comments') {
+      // Sort by comment count
+      searchResults = await db.execute(sql`
+        WITH search_query AS (
+          SELECT COALESCE(
+            websearch_to_tsquery('english', ${searchQuery}),
+            plainto_tsquery('english', ${searchQuery})
+          ) AS query
+        )
+        SELECT
+          p.id, p.author_id, p.author_alias, p.content,
+          p.content_translated_telugu, p.content_translated_english,
+          p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
+          p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
+          p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
+          p.reaction_curious, p.reaction_sad, p.reaction_too_much,
+          p.comment_count, p.created_at, p.updated_at,
+          u.id AS user_id, u.username,
+          ts_rank_cd(p.search_vector, sq.query, 32) AS rank,
+          ts_headline('english', p.content, sq.query,
+            'StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3, HighlightAll=FALSE, MaxFragments=2, FragmentDelimiter= ... '
+          ) AS snippet
+        FROM posts p
+        CROSS JOIN search_query sq
+        LEFT JOIN users u ON p.author_id = u.id
+        WHERE p.is_deleted = false AND p.is_soft_deleted = false
+          AND (p.search_vector @@ sq.query OR p.content ILIKE ${ilikePart})
+        ORDER BY p.comment_count DESC, p.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `);
+    } else {
+      // Default: sort by relevance
+      searchResults = await db.execute(sql`
+        WITH search_query AS (
+          SELECT COALESCE(
+            websearch_to_tsquery('english', ${searchQuery}),
+            plainto_tsquery('english', ${searchQuery})
+          ) AS query
+        )
+        SELECT
+          p.id, p.author_id, p.author_alias, p.content,
+          p.content_translated_telugu, p.content_translated_english,
+          p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
+          p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
+          p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
+          p.reaction_curious, p.reaction_sad, p.reaction_too_much,
+          p.comment_count, p.created_at, p.updated_at,
+          u.id AS user_id, u.username,
+          ts_rank_cd(p.search_vector, sq.query, 32) AS rank,
+          ts_headline('english', p.content, sq.query,
+            'StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3, HighlightAll=FALSE, MaxFragments=2, FragmentDelimiter= ... '
+          ) AS snippet
+        FROM posts p
+        CROSS JOIN search_query sq
+        LEFT JOIN users u ON p.author_id = u.id
+        WHERE p.is_deleted = false AND p.is_soft_deleted = false
+          AND (p.search_vector @@ sq.query OR p.content ILIKE ${ilikePart})
+        ORDER BY CASE WHEN p.search_vector @@ sq.query
+          THEN ts_rank_cd(p.search_vector, sq.query, 32) ELSE 0 END DESC, p.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `);
+    }
+
+    // Get total count for pagination (parameterized)
+    countResult = await db.execute(sql`
+      WITH search_query AS (
+        SELECT COALESCE(
+          websearch_to_tsquery('english', ${searchQuery}),
+          plainto_tsquery('english', ${searchQuery})
+        ) AS query
       )
       SELECT COUNT(*) as total
       FROM posts p
       CROSS JOIN search_query sq
-      WHERE
-        p.is_deleted = false
-        AND p.is_soft_deleted = false
-        AND (
-          p.search_vector @@ sq.query
-          OR p.content ILIKE '%${searchQuery.replace(/'/g, "''")}%'
-        )
-    `));
+      WHERE p.is_deleted = false AND p.is_soft_deleted = false
+        AND (p.search_vector @@ sq.query OR p.content ILIKE ${ilikePart})
+    `);
 
     const total = parseInt((countResult.rows[0] as any)?.total || '0', 10);
 
@@ -720,5 +860,112 @@ export const getNightModeFeed = asyncHandler(
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
     });
+  }
+);
+
+// Kamakathalu tags - posts with these tags appear in Kamakathalu community
+const KAMAKATHALU_TAGS = [
+  'sexual-confession',
+  'fantasy-kinks',
+  'one-night-story',
+  'cheating',
+  'dark-thoughts',
+];
+
+/**
+ * KAMAKATHALU FEED - Tag-based community feed
+ * Shows posts that have any of the Kamakathalu tags
+ * Supports sorting: trending, latest, hot, relatable
+ */
+export const getKamakathaluFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const sort = (req.query.sort as string) || 'trending';
+    const offset = (page - 1) * limit;
+
+    // Cache key includes sort option
+    const cacheKey = `feed:kamakathalu:${sort}:${page}`;
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
+    // Filter: posts with any of the Kamakathalu tags
+    // Using PostgreSQL ?| operator to check if tags array contains any of the specified tags
+    const baseWhere = and(
+      eq(posts.isDeleted, false),
+      eq(posts.isSoftDeleted, false),
+      sql`${posts.tags} ?| ARRAY[${sql.join(KAMAKATHALU_TAGS.map(t => sql`${t}`), sql`, `)}]`
+    );
+
+    // Determine sort order
+    let orderByClause;
+    switch (sort) {
+      case 'latest':
+        orderByClause = [desc(posts.createdAt)];
+        break;
+      case 'hot':
+        // Hot = high engagement reactions (hot + feltThis)
+        orderByClause = [
+          desc(sql`${posts.reactionHot} + ${posts.reactionFeltThis}`),
+          desc(posts.createdAt),
+        ];
+        break;
+      case 'relatable':
+        orderByClause = [desc(posts.reactionRelatable), desc(posts.createdAt)];
+        break;
+      case 'trending':
+      default:
+        // Trending with time decay (6-hour cycle)
+        orderByClause = [
+          desc(
+            sql`(${posts.upvotes} + ${posts.commentCount} * 2 + ${posts.reactionRelatable} + ${posts.reactionHot} + ${posts.reactionFeltThis}) / (1.0 + EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 21600.0)`
+          ),
+          desc(posts.createdAt),
+        ];
+        break;
+    }
+
+    const postsList = await db.query.posts.findMany({
+      where: baseWhere,
+      orderBy: orderByClause,
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    // Get count from cache or compute
+    const countCacheKey = `count:kamakathalu`;
+    let total = await cache.get<number>(countCacheKey);
+    if (total === null) {
+      const [{ total: dbTotal }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(baseWhere);
+      total = dbTotal;
+      await cache.set(countCacheKey, total, CACHE_TTL.COUNT);
+    }
+
+    const response = {
+      success: true,
+      data: {
+        posts: postsList,
+        community: 'kamakathalu',
+        sort,
+        tags: KAMAKATHALU_TAGS,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    };
+
+    await cache.set(cacheKey, response, CACHE_TTL.FEED);
+    res.json(response);
   }
 );
