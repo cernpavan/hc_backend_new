@@ -89,10 +89,8 @@ export const getAvailableTags = asyncHandler(
 const DEFAULT_PAGE_SIZE = 15;
 
 // Time decay constants for trending algorithm
-const HOUR_IN_MS = 3600000;
 const DAY_IN_MS = 86400000;
-const TRENDING_DECAY_HOURS = 6; // Trending refreshes every 6 hours
-const TRENDING_DECAY_SECONDS = TRENDING_DECAY_HOURS * 3600; // 21600 seconds
+// Trending decay: 6 hours = 21600 seconds (hardcoded in SQL for performance)
 
 /**
  * DEFAULT FEED - Shows TRENDING content with time-decay algorithm
@@ -125,9 +123,9 @@ export const getDefaultFeed = asyncHandler(
         gte(posts.createdAt, sevenDaysAgo)
       ),
       orderBy: [
-        // Trending score with 6-hour decay - newer posts get strong boost
+        // Trending score with 6-hour decay (21600 seconds) - newer posts get strong boost
         desc(
-          sql`(${posts.upvotes} + ${posts.commentCount} * 2 + ${posts.reactionRelatable} + ${posts.reactionHot} + ${posts.reactionFeltThis}) / (1.0 + EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / ${TRENDING_DECAY_SECONDS}.0)`
+          sql`(${posts.upvotes} + ${posts.commentCount} * 2 + ${posts.reactionRelatable} + ${posts.reactionHot} + ${posts.reactionFeltThis}) / (1.0 + EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 21600.0)`
         ),
         desc(posts.createdAt),
       ],
