@@ -270,11 +270,13 @@ export const softDeletePost = asyncHandler(
 
     if (!post) throw new ApiError('Post not found', 404);
 
+    // Note: deletedById references users table, but admins are in separate table
+    // So we set it to null for admin deletions (admin ID tracked in logs if needed)
     await db
       .update(posts)
       .set({
         isSoftDeleted: true,
-        deletedById: req.user!.id,
+        deletedById: null, // Admin IDs are not in users table
         deletedAt: new Date(),
       })
       .where(eq(posts.id, req.params.id));
@@ -368,11 +370,13 @@ export const getAllComments = asyncHandler(
 // Delete comment
 export const deleteComment = asyncHandler(
   async (req: AuthRequest, res: Response) => {
+    // Note: deletedById references users table, but admins are in separate table
+    // So we set it to null for admin deletions
     await db
       .update(comments)
       .set({
         isDeleted: true,
-        deletedById: req.user!.id,
+        deletedById: null, // Admin IDs are not in users table
       })
       .where(eq(comments.id, req.params.id));
 
