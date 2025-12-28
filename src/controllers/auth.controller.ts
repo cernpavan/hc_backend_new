@@ -220,13 +220,37 @@ export const refreshToken = asyncHandler(
 
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as any;
-      const newToken = generateToken(decoded.id, decoded.username, decoded.role);
+
+      // SECURITY FIX: Verify user still exists and is not banned before issuing new token
+      const user = await db.query.users.findFirst({
+        where: eq(users.id, decoded.id),
+        columns: {
+          id: true,
+          username: true,
+          role: true,
+          isBanned: true,
+        },
+      });
+
+      if (!user) {
+        throw new ApiError('User not found', 401);
+      }
+
+      if (user.isBanned) {
+        throw new ApiError('Account is banned', 403);
+      }
+
+      // Issue new token with fresh user data
+      const newToken = generateToken(user.id, user.username, user.role);
 
       res.json({
         success: true,
         data: { token: newToken },
       });
     } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
       throw new ApiError('Invalid token', 401);
     }
   }

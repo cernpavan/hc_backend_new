@@ -106,6 +106,17 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// API Cache-Control middleware for CDN edge caching
+app.use('/api/feed', (req: Request, res: Response, next: NextFunction) => {
+  // Only cache GET requests for non-authenticated users
+  if (req.method === 'GET' && !req.headers.authorization) {
+    // Cache feed responses at CDN edge for 30s, allow stale for 60s while revalidating
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60, stale-if-error=300');
+    res.set('Vary', 'Accept-Encoding');
+  }
+  next();
+});
+
 // Health check
 app.get('/health', async (req: Request, res: Response) => {
   const isDBConnected = await checkDBConnection();

@@ -47,15 +47,16 @@ const getS3Client = async (): Promise<any> => {
   return s3Client;
 };
 
-// Image processing options
+// Image processing options - Optimized for Core Web Vitals
 const IMAGE_OPTIONS = {
   maxWidth: 1920,
   maxHeight: 1080,
   quality: 80,
+  webpQuality: 82, // WebP can use slightly higher quality due to better compression
 };
 
-// Process and optimize image
-const processImage = async (buffer: Buffer, mimetype: string): Promise<Buffer> => {
+// Process and optimize image - ALWAYS convert to WebP for better LCP
+const processImage = async (buffer: Buffer, mimetype: string): Promise<{ buffer: Buffer; extension: string }> => {
   let processor = sharp(buffer);
 
   // Resize if too large
@@ -64,19 +65,19 @@ const processImage = async (buffer: Buffer, mimetype: string): Promise<Buffer> =
     withoutEnlargement: true,
   });
 
-  // Convert based on mime type
-  if (mimetype === 'image/jpeg' || mimetype === 'image/jpg') {
-    return processor.jpeg({ quality: IMAGE_OPTIONS.quality }).toBuffer();
-  } else if (mimetype === 'image/png') {
-    return processor.png({ quality: IMAGE_OPTIONS.quality }).toBuffer();
-  } else if (mimetype === 'image/webp') {
-    return processor.webp({ quality: IMAGE_OPTIONS.quality }).toBuffer();
-  } else if (mimetype === 'image/gif') {
-    // Don't process GIFs (might break animations)
-    return buffer;
+  // GIFs should not be converted (preserve animation)
+  if (mimetype === 'image/gif') {
+    return { buffer, extension: '.gif' };
   }
 
-  return processor.jpeg({ quality: IMAGE_OPTIONS.quality }).toBuffer();
+  // Convert ALL images to WebP for best compression and LCP performance
+  // WebP typically provides 25-35% better compression than JPEG/PNG
+  const webpBuffer = await processor.webp({
+    quality: IMAGE_OPTIONS.webpQuality,
+    effort: 4, // Balance between speed and compression (0-6)
+  }).toBuffer();
+
+  return { buffer: webpBuffer, extension: '.webp' };
 };
 
 // Upload file to storage
@@ -85,21 +86,26 @@ export const uploadToStorage = async (file: Express.Multer.File): Promise<string
     throw new Error('Image upload is not available. S3/R2 storage is not configured. For local testing, image uploads are disabled.');
   }
 
-  const ext = path.extname(file.originalname);
-  const fileName = `${uuidv4()}${ext}`;
+  // Process image (converts to WebP for better LCP)
+  const { buffer: processedBuffer, extension } = await processImage(file.buffer, file.mimetype);
+
+  // Use new extension (WebP for images, original for GIFs)
+  const fileName = `${uuidv4()}${extension}`;
   const key = `images/${fileName}`;
 
-  // Process image
-  const processedBuffer = await processImage(file.buffer, file.mimetype);
+  // Determine content type based on new extension
+  const contentType = extension === '.webp' ? 'image/webp' : file.mimetype;
 
-  // Upload to R2
+  // Upload to R2 with cache headers for CDN
   const client = await getS3Client();
   await client.send(
     new PutObjectCommand({
       Bucket: process.env.R2_BUCKET_NAME,
       Key: key,
       Body: processedBuffer,
-      ContentType: file.mimetype,
+      ContentType: contentType,
+      // Cache images at CDN edge for 1 year (immutable content)
+      CacheControl: 'public, max-age=31536000, immutable',
     })
   );
 

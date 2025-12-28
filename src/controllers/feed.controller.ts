@@ -762,6 +762,9 @@ export const getSearchSuggestions = asyncHandler(
     }
 
     const searchQuery = q.trim();
+    // SECURITY: Create ILIKE pattern as separate variable for clarity
+    // Drizzle's sql`` template properly parameterizes this value
+    const searchPattern = `%${searchQuery}%`;
 
     // Get unique tags and moods that match the query
     const suggestions = await db.execute(sql`
@@ -773,7 +776,7 @@ export const getSearchSuggestions = asyncHandler(
           AND is_soft_deleted = false
           AND EXISTS (
             SELECT 1 FROM jsonb_array_elements_text(tags) t
-            WHERE t ILIKE ${'%' + searchQuery + '%'}
+            WHERE t ILIKE ${searchPattern}
           )
         LIMIT 5
       ),
@@ -785,7 +788,7 @@ export const getSearchSuggestions = asyncHandler(
         WHERE
           is_deleted = false
           AND is_soft_deleted = false
-          AND content ILIKE ${'%' + searchQuery + '%'}
+          AND content ILIKE ${searchPattern}
         LIMIT 5
       )
       SELECT suggestion, type FROM tag_matches
@@ -806,6 +809,15 @@ export const getSearchSuggestions = asyncHandler(
   }
 );
 
+// Night mode tags - hardcoded for security (no user input)
+const NIGHT_MODE_TAGS = [
+  'sexual-confession',
+  'fantasy-kinks',
+  'one-night-story',
+  'guilt-regret',
+  'dark-thoughts',
+];
+
 // Night mode feed (emotional/NSFW heavy)
 export const getNightModeFeed = asyncHandler(
   async (req: Request, res: Response) => {
@@ -813,20 +825,12 @@ export const getNightModeFeed = asyncHandler(
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
     const offset = (page - 1) * limit;
 
-    // Prioritize explicit content and emotional tags during night hours
-    const nightTags = [
-      'sexual-confession',
-      'fantasy-kinks',
-      'one-night-story',
-      'guilt-regret',
-      'dark-thoughts',
-    ];
-
+    // SECURITY FIX: Use parameterized query instead of sql.raw()
     const whereCondition = and(
       eq(posts.isDeleted, false),
       eq(posts.isSoftDeleted, false),
       or(
-        sql`${posts.tags} ?| ${sql.raw(`ARRAY[${nightTags.map(t => `'${t}'`).join(',')}]`)}`,
+        sql`${posts.tags} ?| ARRAY[${sql.join(NIGHT_MODE_TAGS.map(t => sql`${t}`), sql`, `)}]`,
         inArray(posts.nsfwLevel, ['explicit', 'extreme']),
         inArray(posts.mood, ['horny', 'lonely', 'guilty'])
       )

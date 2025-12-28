@@ -161,11 +161,17 @@ export const feedCacheKeys = {
   count: (type: string) => `count:${type}`,
 };
 
-// Cache TTLs in seconds
+// Cache TTLs in seconds - Optimized for performance
+// Higher TTLs = better LCP, but less fresh content
+// Trade-off: 60s delay in new posts appearing is acceptable for performance gains
 export const CACHE_TTL = {
-  FEED: 30, // 30 seconds for feeds (fresh content)
-  COUNT: 300, // 5 minutes for counts (less critical)
-  TAGS: 600, // 10 minutes for tag list
+  FEED: 60, // 60 seconds for feeds (balance between freshness and performance)
+  FEED_TRENDING: 120, // 2 minutes for trending (changes less frequently)
+  FEED_TOP: 300, // 5 minutes for top/relatable (stable content)
+  COUNT: 300, // 5 minutes for counts
+  TAGS: 900, // 15 minutes for tag list (rarely changes)
+  POST_DETAIL: 60, // 60 seconds for individual posts
+  USER_POSTS: 120, // 2 minutes for user's posts
 };
 
 export default redis;

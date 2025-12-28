@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { ApiError } from './errorHandler.js';
-import { db, users } from '../config/database.js';
+import { db, users, admins } from '../config/database.js';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -89,14 +89,35 @@ export const adminProtect = async (
         throw new ApiError('Not authorized as admin', 403);
       }
 
+      // SECURITY FIX: Verify admin exists and is active in database
+      const admin = await db.query.admins.findFirst({
+        where: and(
+          eq(admins.id, decoded.id),
+          eq(admins.isActive, true)
+        ),
+        columns: {
+          id: true,
+          username: true,
+          role: true,
+          isActive: true,
+        },
+      });
+
+      if (!admin) {
+        throw new ApiError('Admin not found or inactive', 401);
+      }
+
       req.user = {
-        id: decoded.id,
-        username: decoded.username,
-        role: decoded.role as 'admin' | 'subadmin',
+        id: admin.id,
+        username: admin.username,
+        role: admin.role as 'admin' | 'subadmin',
       };
 
       next();
     } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
       throw new ApiError('Not authorized, token invalid', 401);
     }
   } catch (error) {
