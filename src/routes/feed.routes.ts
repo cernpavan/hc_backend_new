@@ -20,6 +20,10 @@ const paginationValidation = [
 // Get available tags (public)
 router.get('/tags', feedController.getAvailableTags);
 
+// DEFAULT FEED - Shows trending content (main entry point)
+// This is the primary feed endpoint that users see first
+router.get('/', paginationValidation, feedController.getDefaultFeed);
+
 // Public feeds
 router.get('/latest', paginationValidation, feedController.getLatestFeed);
 router.get('/trending', paginationValidation, feedController.getTrendingFeed);

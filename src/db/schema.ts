@@ -207,6 +207,20 @@ export const posts = pgTable(
     tagsIdx: index('posts_tags_idx').on(table.tags),
     expiresAtIdx: index('posts_expires_at_idx').on(table.expiresAt),
     deletedIdx: index('posts_deleted_idx').on(table.isDeleted, table.isSoftDeleted),
+    // Composite index for trending feed queries - optimizes WHERE + ORDER BY
+    trendingFeedIdx: index('posts_trending_feed_idx').on(
+      table.isDeleted,
+      table.isSoftDeleted,
+      table.createdAt
+    ),
+    // Index for engagement columns used in trending score calculation
+    engagementIdx: index('posts_engagement_idx').on(
+      table.upvotes,
+      table.commentCount,
+      table.reactionRelatable,
+      table.reactionHot,
+      table.reactionFeltThis
+    ),
   })
 );
 

@@ -88,6 +88,114 @@ export const getAvailableTags = asyncHandler(
 // Default items per page for optimal performance
 const DEFAULT_PAGE_SIZE = 15;
 
+// Time decay constants for trending algorithm
+const HOUR_IN_MS = 3600000;
+const DAY_IN_MS = 86400000;
+const TRENDING_DECAY_HOURS = 6; // Trending refreshes every 6 hours
+const TRENDING_DECAY_SECONDS = TRENDING_DECAY_HOURS * 3600; // 21600 seconds
+
+/**
+ * DEFAULT FEED - Shows TRENDING content with time-decay algorithm
+ * This is the main entry point for /feed
+ * Optimized for performance with proper indexing and limited time window
+ *
+ * Trending decay cycle: 6 hours
+ * - Posts less than 6 hours old get maximum boost
+ * - Posts decay rapidly after 6 hours
+ * - Creates fresh trending content every 6 hours
+ */
+export const getDefaultFeed = asyncHandler(
+  async (req: Request, res: Response) => {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
+    const offset = (page - 1) * limit;
+
+    // Use 7-day window for trending (with 6-hour decay cycle)
+    const sevenDaysAgo = new Date(Date.now() - 7 * DAY_IN_MS);
+
+    // Trending score formula with 6-hour decay cycle:
+    // engagement_score = upvotes + (comments * 2) + relatable + hot + feltThis
+    // time_decay = 1 / (1 + hours_since_post / 6)
+    // final_score = engagement_score * time_decay
+    // Posts older than 6 hours decay significantly, refreshing trending every 6 hours
+    const postsList = await db.query.posts.findMany({
+      where: and(
+        eq(posts.isDeleted, false),
+        eq(posts.isSoftDeleted, false),
+        gte(posts.createdAt, sevenDaysAgo)
+      ),
+      orderBy: [
+        // Trending score with 6-hour decay - newer posts get strong boost
+        desc(
+          sql`(${posts.upvotes} + ${posts.commentCount} * 2 + ${posts.reactionRelatable} + ${posts.reactionHot} + ${posts.reactionFeltThis}) / (1.0 + EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / ${TRENDING_DECAY_SECONDS}.0)`
+        ),
+        desc(posts.createdAt),
+      ],
+      offset,
+      limit,
+      with: {
+        author: {
+          columns: {
+            id: true,
+            username: true,
+          },
+        },
+      },
+    });
+
+    // If no trending posts in 7 days, fallback to latest
+    if (postsList.length === 0 && page === 1) {
+      const latestPosts = await db.query.posts.findMany({
+        where: and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)),
+        orderBy: [desc(posts.createdAt)],
+        limit,
+        with: {
+          author: {
+            columns: {
+              id: true,
+              username: true,
+            },
+          },
+        },
+      });
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(posts)
+        .where(and(eq(posts.isDeleted, false), eq(posts.isSoftDeleted, false)));
+
+      return res.json({
+        success: true,
+        data: {
+          posts: latestPosts,
+          feedType: 'latest_fallback',
+          pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+        },
+      });
+    }
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.isDeleted, false),
+          eq(posts.isSoftDeleted, false),
+          gte(posts.createdAt, sevenDaysAgo)
+        )
+      );
+
+    res.json({
+      success: true,
+      data: {
+        posts: postsList,
+        feedType: 'trending',
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  }
+);
+
 // Get latest feed
 export const getLatestFeed = asyncHandler(
   async (req: Request, res: Response) => {
