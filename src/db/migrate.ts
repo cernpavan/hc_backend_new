@@ -28,7 +28,7 @@ const migrate = async () => {
 
     await sql`
       DO $$ BEGIN
-        CREATE TYPE language AS ENUM ('telugu', 'english');
+        CREATE TYPE language AS ENUM ('hindi', 'english', 'punjabi');
       EXCEPTION WHEN duplicate_object THEN null;
       END $$;
     `;
@@ -183,7 +183,8 @@ const migrate = async () => {
         author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         author_alias VARCHAR(50),
         content TEXT NOT NULL,
-        content_translated_telugu TEXT,
+        content_translated_hindi TEXT,
+        content_translated_punjabi TEXT,
         content_translated_english TEXT,
         images JSONB DEFAULT '[]',
         tags JSONB NOT NULL DEFAULT '[]',
@@ -227,7 +228,8 @@ const migrate = async () => {
         post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
         author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         content TEXT NOT NULL,
-        content_translated_telugu TEXT,
+        content_translated_hindi TEXT,
+        content_translated_punjabi TEXT,
         content_translated_english TEXT,
         parent_comment_id UUID REFERENCES comments(id) ON DELETE CASCADE,
         upvotes INTEGER NOT NULL DEFAULT 0,
@@ -364,7 +366,8 @@ const migrate = async () => {
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         slug VARCHAR(100) NOT NULL UNIQUE,
         name VARCHAR(100) NOT NULL,
-        name_telugu VARCHAR(100),
+        name_hindi VARCHAR(100),
+        name_punjabi VARCHAR(100),
         description TEXT,
         color VARCHAR(20) DEFAULT '#6366f1',
         post_count INTEGER NOT NULL DEFAULT 0,
@@ -400,16 +403,16 @@ const migrate = async () => {
     // Insert default tags if none exist
     console.log('Inserting default tags...');
     await sql`
-      INSERT INTO tags (slug, name, name_telugu, description, color) VALUES
-        ('sexual-confession', 'Sexual Confession', 'లైంగిక ఒప్పుకోలు', 'Intimate confessions and experiences', '#ef4444'),
-        ('fantasy-kinks', 'Fantasy / Kinks', 'ఫాంటసీ', 'Fantasies and desires', '#f97316'),
-        ('relationship-affair', 'Relationship', 'సంబంధం', 'Relationship stories and experiences', '#ec4899'),
-        ('guilt-regret', 'Guilt / Regret', 'అపరాధ భావం', 'Things you feel guilty about', '#8b5cf6'),
-        ('cheating', 'Cheating', 'మోసం', 'Stories about infidelity', '#dc2626'),
-        ('one-night-story', 'One Night Story', 'ఒక రాత్రి కథ', 'One-time encounters', '#f59e0b'),
-        ('adult-advice', 'Adult Advice', 'పెద్దల సలహా', 'Seeking or sharing advice', '#10b981'),
-        ('dark-thoughts', 'Dark Thoughts', 'చీకటి ఆలోచనలు', 'Deep and dark thoughts', '#6366f1'),
-        ('curiosity-question', 'Curiosity / Question', 'ఆసక్తి / ప్రశ్న', 'Questions and curiosities', '#0ea5e9')
+      INSERT INTO tags (slug, name, name_hindi, name_punjabi, description, color) VALUES
+        ('sexual-confession', 'Sexual Confession', 'यौन कन्फेशन', 'ਜਿਨਸੀ ਇਕਰਾਰ', 'Intimate confessions and experiences', '#ef4444'),
+        ('fantasy-kinks', 'Fantasy / Kinks', 'फैंटसी / किंक्स', 'ਫੈਂਟਸੀ', 'Fantasies and desires', '#f97316'),
+        ('relationship-affair', 'Relationship', 'रिश्ता / अफेयर', 'ਰਿਸ਼ਤਾ', 'Relationship stories and experiences', '#ec4899'),
+        ('guilt-regret', 'Guilt / Regret', 'अपराधबोध / पछतावा', 'ਦੋਸ਼ / ਪਛਤਾਵਾ', 'Things you feel guilty about', '#8b5cf6'),
+        ('cheating', 'Cheating', 'धोखा / बेवफाई', 'ਧੋਖਾ', 'Stories about infidelity', '#dc2626'),
+        ('one-night-story', 'One Night Story', 'एक रात की कहानी', 'ਇੱਕ ਰਾਤ ਦੀ ਕਹਾਣੀ', 'One-time encounters', '#f59e0b'),
+        ('adult-advice', 'Adult Advice', 'वयस्क सलाह', 'ਬਾਲਗ ਸਲਾਹ', 'Seeking or sharing advice', '#10b981'),
+        ('dark-thoughts', 'Dark Thoughts', 'गहरे विचार', 'ਹਨੇਰੇ ਵਿਚਾਰ', 'Deep and dark thoughts', '#6366f1'),
+        ('curiosity-question', 'Curiosity / Question', 'जिज्ञासा / सवाल', 'ਉਤਸੁਕਤਾ / ਸਵਾਲ', 'Questions and curiosities', '#0ea5e9')
       ON CONFLICT (slug) DO NOTHING;
     `;
     console.log('Default tags inserted!\n');

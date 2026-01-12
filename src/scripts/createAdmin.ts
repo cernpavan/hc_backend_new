@@ -37,7 +37,7 @@ const createAdmin = async () => {
     // Get admin details from command line arguments or use defaults
     const username = process.argv[2] || 'admin';
     const password = process.argv[3] || 'admin123';
-    const email = process.argv[4] || 'admin@teluguconfession.com';
+    const email = process.argv[4] || 'admin@hindiconfession.com';
     const name = process.argv[5] || 'Admin User';
 
     // Hash password

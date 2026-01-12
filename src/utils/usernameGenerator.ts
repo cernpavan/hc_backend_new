@@ -1,4 +1,4 @@
-// Random username generator with Telugu-themed words
+// Random username generator with Hindi-themed words
 
 const adjectives = [
   'Anonymous', 'Secret', 'Hidden', 'Silent', 'Mysterious',
@@ -14,22 +14,47 @@ const nouns = [
   'Flame', 'River', 'Cloud', 'Thunder', 'Breeze',
 ];
 
-const teluguAdjectives = [
-  'Rahasyam', 'Mauna', 'Nidra', 'Swapna', 'Chandana',
-  'Madhura', 'Prema', 'Shanti', 'Ananda', 'Sundara',
+// Hindi words (romanized) for usernames
+const hindiAdjectives = [
+  'Rahasya', 'Mauna', 'Sapna', 'Chandra', 'Madhur',
+  'Prem', 'Shanti', 'Anand', 'Sundar', 'Gehri',
+  'Pyaari', 'Narm', 'Chanchal', 'Nirmal', 'Pavitra',
 ];
 
-const teluguNouns = [
-  'Hridayam', 'Manasu', 'Atma', 'Kala', 'Nela',
-  'Vaana', 'Akasha', 'Samudram', 'Megham', 'Nakshatra',
+const hindiNouns = [
+  'Dil', 'Mann', 'Aatma', 'Kala', 'Dharti',
+  'Baarish', 'Aasman', 'Sagar', 'Badal', 'Sitara',
+  'Raaz', 'Khwaab', 'Kahani', 'Ikraar', 'Jazbaat',
+];
+
+// Punjabi words (romanized) for usernames
+const punjabiAdjectives = [
+  'Pyaar', 'Sohna', 'Sukhi', 'Changa', 'Vadda',
+  'Gehri', 'Mitha', 'Sajra', 'Nikka', 'Ucha',
+];
+
+const punjabiNouns = [
+  'Dil', 'Rooh', 'Ishq', 'Sapna', 'Taara',
+  'Chaand', 'Viah', 'Akhiya', 'Yaari', 'Dard',
 ];
 
 export const generateRandomUsername = (): string => {
-  // 50% chance to use Telugu words
-  const useTelugu = Math.random() < 0.5;
+  // 40% Hindi, 40% English, 20% Punjabi
+  const rand = Math.random();
 
-  const adjList = useTelugu ? teluguAdjectives : adjectives;
-  const nounList = useTelugu ? teluguNouns : nouns;
+  let adjList: string[];
+  let nounList: string[];
+
+  if (rand < 0.4) {
+    adjList = hindiAdjectives;
+    nounList = hindiNouns;
+  } else if (rand < 0.8) {
+    adjList = adjectives;
+    nounList = nouns;
+  } else {
+    adjList = punjabiAdjectives;
+    nounList = punjabiNouns;
+  }
 
   const adj = adjList[Math.floor(Math.random() * adjList.length)];
   const noun = nounList[Math.floor(Math.random() * nounList.length)];

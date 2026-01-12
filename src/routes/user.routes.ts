@@ -17,8 +17,8 @@ router.put(
   [
     body('language')
       .optional()
-      .isIn(['telugu', 'english'])
-      .withMessage('Invalid language'),
+      .isIn(['hindi', 'english', 'punjabi'])
+      .withMessage('Language must be hindi, english, or punjabi'),
     body('showNsfw')
       .optional()
       .isBoolean()

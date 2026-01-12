@@ -1,7 +1,7 @@
 {
-  "name": "telugu-confession-backend",
+  "name": "hindi-confession-backend",
   "version": "1.0.0",
-  "description": "Backend API for Telugu Confession - Anonymous NSFW Confession Platform",
+  "description": "Backend API for Hindi Confession - Anonymous NSFW Confession Platform",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -15,12 +15,15 @@
     "reset-admin-password": "tsx src/scripts/resetAdminPassword.ts",
     "list-admins": "tsx src/scripts/listAdmins.ts",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:migrate:sql": "tsx src/scripts/runSqlMigrations.ts",
     "db:push": "drizzle-kit push"
   },
   "keywords": [
     "confession",
     "anonymous",
-    "telugu",
+    "hindi",
+    "punjabi",
+    "north-india",
     "api"
   ],
   "author": "",

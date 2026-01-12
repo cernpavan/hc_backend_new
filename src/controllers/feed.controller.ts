@@ -10,17 +10,17 @@ const isNightModeTime = (): boolean => {
   return hour >= 22 || hour < 2;
 };
 
-// Default tags (fallback if no tags in database)
+// Default tags (fallback if no tags in database) - Hindi translations
 const defaultTags = [
-  { slug: 'sexual-confession', name: 'Sexual Confession', nameTelugu: 'లైంగిక ఒప్పుకోలు' },
-  { slug: 'fantasy-kinks', name: 'Fantasy / Kinks', nameTelugu: 'ఫాంటసీ' },
-  { slug: 'relationship-affair', name: 'Relationship', nameTelugu: 'సంబంధం' },
-  { slug: 'guilt-regret', name: 'Guilt / Regret', nameTelugu: 'అపరాధ భావం' },
-  { slug: 'cheating', name: 'Cheating', nameTelugu: 'మోసం' },
-  { slug: 'one-night-story', name: 'One Night Story', nameTelugu: 'ఒక రాత్రి కథ' },
-  { slug: 'adult-advice', name: 'Adult Advice', nameTelugu: 'పెద్దల సలహా' },
-  { slug: 'dark-thoughts', name: 'Dark Thoughts', nameTelugu: 'చీకటి ఆలోచనలు' },
-  { slug: 'curiosity-question', name: 'Curiosity / Question', nameTelugu: 'ఆసక్తి / ప్రశ్న' },
+  { slug: 'sexual-confession', name: 'Sexual Confession', nameHindi: 'यौन कन्फेशन', namePunjabi: 'ਜਿਨਸੀ ਇਕਰਾਰ' },
+  { slug: 'fantasy-kinks', name: 'Fantasy / Kinks', nameHindi: 'फैंटसी / किंक्स', namePunjabi: 'ਫੈਂਟਸੀ' },
+  { slug: 'relationship-affair', name: 'Relationship', nameHindi: 'रिश्ता / अफेयर', namePunjabi: 'ਰਿਸ਼ਤਾ' },
+  { slug: 'guilt-regret', name: 'Guilt / Regret', nameHindi: 'अपराधबोध / पछतावा', namePunjabi: 'ਦੋਸ਼ / ਪਛਤਾਵਾ' },
+  { slug: 'cheating', name: 'Cheating', nameHindi: 'धोखा / बेवफाई', namePunjabi: 'ਧੋਖਾ' },
+  { slug: 'one-night-story', name: 'One Night Story', nameHindi: 'एक रात की कहानी', namePunjabi: 'ਇੱਕ ਰਾਤ ਦੀ ਕਹਾਣੀ' },
+  { slug: 'adult-advice', name: 'Adult Advice', nameHindi: 'वयस्क सलाह', namePunjabi: 'ਬਾਲਗ ਸਲਾਹ' },
+  { slug: 'dark-thoughts', name: 'Dark Thoughts', nameHindi: 'गहरे विचार', namePunjabi: 'ਹਨੇਰੇ ਵਿਚਾਰ' },
+  { slug: 'curiosity-question', name: 'Curiosity / Question', nameHindi: 'जिज्ञासा / सवाल', namePunjabi: 'ਉਤਸੁਕਤਾ / ਸਵਾਲ' },
 ];
 
 // Get available tags for posting (public)
@@ -42,7 +42,8 @@ export const getAvailableTags = asyncHandler(
               id: tag.slug,
               slug: tag.slug,
               name: tag.name,
-              nameTelugu: tag.nameTelugu,
+              nameHindi: tag.nameHindi,
+              namePunjabi: tag.namePunjabi,
               description: tag.description,
               color: tag.color,
               postCount: tag.postCount,
@@ -58,7 +59,8 @@ export const getAvailableTags = asyncHandler(
               id: tag.slug,
               slug: tag.slug,
               name: tag.name,
-              nameTelugu: tag.nameTelugu,
+              nameHindi: tag.nameHindi,
+              namePunjabi: tag.namePunjabi,
               description: null,
               color: '#6366f1',
               postCount: 0,
@@ -75,7 +77,8 @@ export const getAvailableTags = asyncHandler(
             id: tag.slug,
             slug: tag.slug,
             name: tag.name,
-            nameTelugu: tag.nameTelugu,
+            nameHindi: tag.nameHindi,
+            namePunjabi: tag.namePunjabi,
             description: null,
             color: '#6366f1',
             postCount: 0,
@@ -567,7 +570,7 @@ export const searchPosts = asyncHandler(
         )
         SELECT
           p.id, p.author_id, p.author_alias, p.content,
-          p.content_translated_telugu, p.content_translated_english,
+          p.content_translated_hindi, p.content_translated_punjabi, p.content_translated_english,
           p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
           p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
           p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
@@ -597,7 +600,7 @@ export const searchPosts = asyncHandler(
         )
         SELECT
           p.id, p.author_id, p.author_alias, p.content,
-          p.content_translated_telugu, p.content_translated_english,
+          p.content_translated_hindi, p.content_translated_punjabi, p.content_translated_english,
           p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
           p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
           p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
@@ -627,7 +630,7 @@ export const searchPosts = asyncHandler(
         )
         SELECT
           p.id, p.author_id, p.author_alias, p.content,
-          p.content_translated_telugu, p.content_translated_english,
+          p.content_translated_hindi, p.content_translated_punjabi, p.content_translated_english,
           p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
           p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
           p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
@@ -657,7 +660,7 @@ export const searchPosts = asyncHandler(
         )
         SELECT
           p.id, p.author_id, p.author_alias, p.content,
-          p.content_translated_telugu, p.content_translated_english,
+          p.content_translated_hindi, p.content_translated_punjabi, p.content_translated_english,
           p.images, p.tags, p.nsfw_level, p.mood, p.advice_mode,
           p.expiry_option, p.expires_at, p.is_story, p.upvotes, p.downvotes,
           p.reaction_relatable, p.reaction_hot, p.reaction_felt_this,
@@ -702,7 +705,8 @@ export const searchPosts = asyncHandler(
       authorId: row.author_id,
       authorAlias: row.author_alias,
       content: row.content,
-      contentTranslatedTelugu: row.content_translated_telugu,
+      contentTranslatedHindi: row.content_translated_hindi,
+      contentTranslatedPunjabi: row.content_translated_punjabi,
       contentTranslatedEnglish: row.content_translated_english,
       images: row.images,
       tags: row.tags,
@@ -867,8 +871,8 @@ export const getNightModeFeed = asyncHandler(
   }
 );
 
-// Kamakathalu tags - posts with these tags appear in Kamakathalu community
-const KAMAKATHALU_TAGS = [
+// Kahaniya tags - posts with these tags appear in Kahaniya (Stories) community
+const KAHANIYA_TAGS = [
   'sexual-confession',
   'fantasy-kinks',
   'one-night-story',
@@ -877,11 +881,11 @@ const KAMAKATHALU_TAGS = [
 ];
 
 /**
- * KAMAKATHALU FEED - Tag-based community feed
- * Shows posts that have any of the Kamakathalu tags
+ * KAHANIYA FEED - Tag-based community feed (Hindi stories)
+ * Shows posts that have any of the Kahaniya tags
  * Supports sorting: trending, latest, hot, relatable
  */
-export const getKamakathaluFeed = asyncHandler(
+export const getKahaniyaFeed = asyncHandler(
   async (req: Request, res: Response) => {
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || DEFAULT_PAGE_SIZE, 30);
@@ -889,18 +893,18 @@ export const getKamakathaluFeed = asyncHandler(
     const offset = (page - 1) * limit;
 
     // Cache key includes sort option
-    const cacheKey = `feed:kamakathalu:${sort}:${page}`;
+    const cacheKey = `feed:kahaniya:${sort}:${page}`;
     const cached = await cache.get<any>(cacheKey);
     if (cached) {
       return res.json(cached);
     }
 
-    // Filter: posts with any of the Kamakathalu tags
+    // Filter: posts with any of the Kahaniya tags
     // Using PostgreSQL ?| operator to check if tags array contains any of the specified tags
     const baseWhere = and(
       eq(posts.isDeleted, false),
       eq(posts.isSoftDeleted, false),
-      sql`${posts.tags} ?| ARRAY[${sql.join(KAMAKATHALU_TAGS.map(t => sql`${t}`), sql`, `)}]`
+      sql`${posts.tags} ?| ARRAY[${sql.join(KAHANIYA_TAGS.map(t => sql`${t}`), sql`, `)}]`
     );
 
     // Determine sort order
@@ -947,7 +951,7 @@ export const getKamakathaluFeed = asyncHandler(
     });
 
     // Get count from cache or compute
-    const countCacheKey = `count:kamakathalu`;
+    const countCacheKey = `count:kahaniya`;
     let total = await cache.get<number>(countCacheKey);
     if (total === null) {
       const [{ total: dbTotal }] = await db
@@ -962,9 +966,9 @@ export const getKamakathaluFeed = asyncHandler(
       success: true,
       data: {
         posts: postsList,
-        community: 'kamakathalu',
+        community: 'kahaniya',
         sort,
-        tags: KAMAKATHALU_TAGS,
+        tags: KAHANIYA_TAGS,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
     };

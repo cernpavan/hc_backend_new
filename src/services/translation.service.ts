@@ -1,5 +1,22 @@
 import { logger } from '../utils/logger.js';
 
+// Supported languages
+export type SupportedLanguage = 'hindi' | 'english' | 'punjabi';
+
+// Language codes mapping
+const LANGUAGE_CODES: Record<SupportedLanguage, string> = {
+  hindi: 'hi',
+  english: 'en',
+  punjabi: 'pa',
+};
+
+// Unicode ranges for language detection
+const LANGUAGE_PATTERNS = {
+  hindi: /[\u0900-\u097F]/, // Devanagari script
+  punjabi: /[\u0A00-\u0A7F]/, // Gurmukhi script
+  english: /[a-zA-Z]/, // ASCII letters
+};
+
 // Type definitions for translation API responses
 interface GoogleTranslateResponse {
   data: {
@@ -21,13 +38,16 @@ const getCacheKey = (text: string, targetLang: string): string => {
   return `${targetLang}:${text.substring(0, 50)}:${text.length}`;
 };
 
-// Detect language (simple heuristic)
-export const detectLanguage = (text: string): 'telugu' | 'english' | 'unknown' => {
-  // Telugu Unicode range: 0C00-0C7F
-  const teluguRegex = /[\u0C00-\u0C7F]/;
+// Detect language (improved heuristic for North Indian languages)
+export const detectLanguage = (text: string): SupportedLanguage | 'unknown' => {
+  // Check for Hindi (Devanagari)
+  if (LANGUAGE_PATTERNS.hindi.test(text)) {
+    return 'hindi';
+  }
 
-  if (teluguRegex.test(text)) {
-    return 'telugu';
+  // Check for Punjabi (Gurmukhi)
+  if (LANGUAGE_PATTERNS.punjabi.test(text)) {
+    return 'punjabi';
   }
 
   // If mostly ASCII, assume English
@@ -42,7 +62,7 @@ export const detectLanguage = (text: string): 'telugu' | 'english' | 'unknown' =
 // Translate text using Google Translate API
 export const translateText = async (
   text: string,
-  targetLanguage: 'telugu' | 'english'
+  targetLanguage: SupportedLanguage
 ): Promise<string> => {
   // Check cache first
   const cacheKey = getCacheKey(text, targetLanguage);
@@ -67,14 +87,14 @@ export const translateText = async (
       // Fallback: Use LibreTranslate if configured
       const libreUrl = process.env.LIBRETRANSLATE_URL;
       if (libreUrl) {
-        return await translateWithLibre(text, targetLanguage, libreUrl);
+        return await translateWithLibre(text, targetLanguage, sourceLang, libreUrl);
       }
 
       logger.warn('No translation API configured');
       return text;
     }
 
-    const targetCode = targetLanguage === 'telugu' ? 'te' : 'en';
+    const targetCode = LANGUAGE_CODES[targetLanguage];
 
     const response = await fetch(
       `https://translation.googleapis.com/language/translate/v2?key=${apiKey}`,
@@ -118,11 +138,12 @@ export const translateText = async (
 // Translate using LibreTranslate (self-hosted alternative)
 const translateWithLibre = async (
   text: string,
-  targetLanguage: 'telugu' | 'english',
+  targetLanguage: SupportedLanguage,
+  sourceLanguage: SupportedLanguage | 'unknown',
   baseUrl: string
 ): Promise<string> => {
-  const targetCode = targetLanguage === 'telugu' ? 'te' : 'en';
-  const sourceCode = targetLanguage === 'telugu' ? 'en' : 'te';
+  const targetCode = LANGUAGE_CODES[targetLanguage];
+  const sourceCode = sourceLanguage !== 'unknown' ? LANGUAGE_CODES[sourceLanguage] : 'auto';
 
   const response = await fetch(`${baseUrl}/translate`, {
     method: 'POST',
@@ -147,7 +168,33 @@ const translateWithLibre = async (
 // Batch translate (for efficiency)
 export const batchTranslate = async (
   texts: string[],
-  targetLanguage: 'telugu' | 'english'
+  targetLanguage: SupportedLanguage
 ): Promise<string[]> => {
   return Promise.all(texts.map(text => translateText(text, targetLanguage)));
+};
+
+// Translate to multiple languages at once (useful for storing translations)
+export const translateToAll = async (
+  text: string
+): Promise<Record<SupportedLanguage, string>> => {
+  const sourceLang = detectLanguage(text);
+
+  const results: Record<SupportedLanguage, string> = {
+    hindi: text,
+    english: text,
+    punjabi: text,
+  };
+
+  // Only translate to languages that are different from source
+  const targetLanguages: SupportedLanguage[] = ['hindi', 'english', 'punjabi'];
+
+  await Promise.all(
+    targetLanguages
+      .filter(lang => lang !== sourceLang)
+      .map(async (lang) => {
+        results[lang] = await translateText(text, lang);
+      })
+  );
+
+  return results;
 };

@@ -104,7 +104,8 @@ router.post(
   [
     body('name').trim().isLength({ min: 2, max: 100 }).withMessage('Name must be 2-100 characters'),
     body('slug').trim().isLength({ min: 2, max: 100 }).withMessage('Slug must be 2-100 characters'),
-    body('nameTelugu').optional().trim().isLength({ max: 100 }),
+    body('nameHindi').optional().trim().isLength({ max: 100 }),
+    body('namePunjabi').optional().trim().isLength({ max: 100 }),
     body('description').optional().trim(),
     body('color').optional().isLength({ max: 20 }),
   ],
@@ -116,7 +117,8 @@ router.put(
   [
     body('name').trim().isLength({ min: 2, max: 100 }).withMessage('Name must be 2-100 characters'),
     body('slug').trim().isLength({ min: 2, max: 100 }).withMessage('Slug must be 2-100 characters'),
-    body('nameTelugu').optional().trim().isLength({ max: 100 }),
+    body('nameHindi').optional().trim().isLength({ max: 100 }),
+    body('namePunjabi').optional().trim().isLength({ max: 100 }),
     body('description').optional().trim(),
     body('color').optional().isLength({ max: 20 }),
   ],

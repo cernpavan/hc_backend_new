@@ -30,7 +30,7 @@ export interface JwtPayload {
   exp?: number;
 }
 
-export type Language = 'telugu' | 'english';
+export type Language = 'hindi' | 'english' | 'punjabi';
 export type Theme = 'light' | 'dark';
 
 export interface DeviceInfo {

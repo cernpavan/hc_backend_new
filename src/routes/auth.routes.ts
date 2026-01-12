@@ -59,8 +59,8 @@ const registerValidation = [
     .withMessage('Invalid email format'),
   body('language')
     .optional()
-    .isIn(['telugu', 'english'])
-    .withMessage('Language must be telugu or english'),
+    .isIn(['hindi', 'english', 'punjabi'])
+    .withMessage('Language must be hindi, english, or punjabi'),
   body('ageVerified')
     .custom((value) => value === true || value === 'true')
     .withMessage('You must confirm you are 18+ years old'),

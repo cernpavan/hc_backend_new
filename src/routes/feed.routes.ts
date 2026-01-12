@@ -63,10 +63,10 @@ router.get(
 // Night mode feed (prioritizes emotional/NSFW content)
 router.get('/night-mode', paginationValidation, feedController.getNightModeFeed);
 
-// Kamakathalu community feed (tag-based filtering)
+// Kahaniya (Stories) community feed (tag-based filtering)
 // Supports sort: trending (default), latest, hot, relatable
 router.get(
-  '/kamakathalu',
+  '/kahaniya',
   [
     query('sort')
       .optional()
@@ -74,7 +74,7 @@ router.get(
       .withMessage('Sort must be one of: trending, latest, hot, relatable'),
     ...paginationValidation,
   ],
-  feedController.getKamakathaluFeed
+  feedController.getKahaniyaFeed
 );
 
 export default router;

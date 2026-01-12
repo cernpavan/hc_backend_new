@@ -811,7 +811,7 @@ export const getAllTags = asyncHandler(
 // Create tag
 export const createTag = asyncHandler(
   async (req: AuthRequest, res: Response) => {
-    const { name, slug, nameTelugu, description, color } = req.body;
+    const { name, slug, nameHindi, namePunjabi, description, color } = req.body;
 
     const normalizedSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 
@@ -831,7 +831,8 @@ export const createTag = asyncHandler(
       .values({
         name,
         slug: normalizedSlug,
-        nameTelugu,
+        nameHindi,
+        namePunjabi,
         description,
         color: color || '#6366f1',
       })
@@ -849,7 +850,7 @@ export const createTag = asyncHandler(
 export const updateTag = asyncHandler(
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { name, slug, nameTelugu, description, color, isActive } = req.body;
+    const { name, slug, nameHindi, namePunjabi, description, color, isActive } = req.body;
 
     const [tag] = await db
       .select()
@@ -880,7 +881,8 @@ export const updateTag = asyncHandler(
       .set({
         name: name || tag.name,
         slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, '-') : tag.slug,
-        nameTelugu: nameTelugu !== undefined ? nameTelugu : tag.nameTelugu,
+        nameHindi: nameHindi !== undefined ? nameHindi : tag.nameHindi,
+        namePunjabi: namePunjabi !== undefined ? namePunjabi : tag.namePunjabi,
         description: description !== undefined ? description : tag.description,
         color: color || tag.color,
         isActive: isActive !== undefined ? isActive : tag.isActive,

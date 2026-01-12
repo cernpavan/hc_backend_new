@@ -20,8 +20,10 @@ export const translatePost = asyncHandler(
     }
 
     // Check if translation already exists
-    const cachedTranslation = targetLanguage === 'telugu'
-      ? post.contentTranslatedTelugu
+    const cachedTranslation = targetLanguage === 'hindi'
+      ? post.contentTranslatedHindi
+      : targetLanguage === 'punjabi'
+      ? post.contentTranslatedPunjabi
       : post.contentTranslatedEnglish;
 
     if (cachedTranslation) {
@@ -38,8 +40,10 @@ export const translatePost = asyncHandler(
     const translatedText = await translate(post.content, targetLanguage);
 
     // Cache the translation
-    const updateData = targetLanguage === 'telugu'
-      ? { contentTranslatedTelugu: translatedText, updatedAt: new Date() }
+    const updateData = targetLanguage === 'hindi'
+      ? { contentTranslatedHindi: translatedText, updatedAt: new Date() }
+      : targetLanguage === 'punjabi'
+      ? { contentTranslatedPunjabi: translatedText, updatedAt: new Date() }
       : { contentTranslatedEnglish: translatedText, updatedAt: new Date() };
 
     await db
@@ -72,8 +76,10 @@ export const translateComment = asyncHandler(
     }
 
     // Check if translation already exists
-    const cachedTranslation = targetLanguage === 'telugu'
-      ? comment.contentTranslatedTelugu
+    const cachedTranslation = targetLanguage === 'hindi'
+      ? comment.contentTranslatedHindi
+      : targetLanguage === 'punjabi'
+      ? comment.contentTranslatedPunjabi
       : comment.contentTranslatedEnglish;
 
     if (cachedTranslation) {
@@ -90,8 +96,10 @@ export const translateComment = asyncHandler(
     const translatedText = await translate(comment.content, targetLanguage);
 
     // Cache the translation
-    const updateData = targetLanguage === 'telugu'
-      ? { contentTranslatedTelugu: translatedText, updatedAt: new Date() }
+    const updateData = targetLanguage === 'hindi'
+      ? { contentTranslatedHindi: translatedText, updatedAt: new Date() }
+      : targetLanguage === 'punjabi'
+      ? { contentTranslatedPunjabi: translatedText, updatedAt: new Date() }
       : { contentTranslatedEnglish: translatedText, updatedAt: new Date() };
 
     await db

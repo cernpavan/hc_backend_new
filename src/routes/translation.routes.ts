@@ -12,8 +12,8 @@ router.use(protect);
 router.post(
   '/post/:postId',
   body('targetLanguage')
-    .isIn(['telugu', 'english'])
-    .withMessage('Target language must be telugu or english'),
+    .isIn(['hindi', 'english', 'punjabi'])
+    .withMessage('Target language must be hindi, english, or punjabi'),
   translationController.translatePost
 );
 
@@ -21,8 +21,8 @@ router.post(
 router.post(
   '/comment/:commentId',
   body('targetLanguage')
-    .isIn(['telugu', 'english'])
-    .withMessage('Target language must be telugu or english'),
+    .isIn(['hindi', 'english', 'punjabi'])
+    .withMessage('Target language must be hindi, english, or punjabi'),
   translationController.translateComment
 );
 
@@ -35,8 +35,8 @@ router.post(
       .isLength({ min: 1, max: 10000 })
       .withMessage('Text must be 1-10000 characters'),
     body('targetLanguage')
-      .isIn(['telugu', 'english'])
-      .withMessage('Target language must be telugu or english'),
+      .isIn(['hindi', 'english', 'punjabi'])
+      .withMessage('Target language must be hindi, english, or punjabi'),
   ],
   translationController.translateText
 );

@@ -15,7 +15,7 @@ import { relations } from 'drizzle-orm';
 
 // ============ ENUMS ============
 export const userRoleEnum = pgEnum('user_role', ['user', 'admin', 'subadmin']);
-export const languageEnum = pgEnum('language', ['telugu', 'english']);
+export const languageEnum = pgEnum('language', ['hindi', 'english', 'punjabi']);
 export const themeEnum = pgEnum('theme', ['light', 'dark']);
 export const adminRoleEnum = pgEnum('admin_role', ['admin', 'subadmin']);
 
@@ -93,7 +93,8 @@ export const tags = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     slug: varchar('slug', { length: 100 }).notNull().unique(),
     name: varchar('name', { length: 100 }).notNull(),
-    nameTelugu: varchar('name_telugu', { length: 100 }),
+    nameHindi: varchar('name_hindi', { length: 100 }),
+    namePunjabi: varchar('name_punjabi', { length: 100 }),
     description: text('description'),
     color: varchar('color', { length: 20 }).default('#6366f1'),
     postCount: integer('post_count').default(0).notNull(),
@@ -172,8 +173,9 @@ export const posts = pgTable(
     authorAlias: varchar('author_alias', { length: 50 }),
     title: varchar('title', { length: 200 }).notNull(),
     content: text('content').notNull(),
-    contentTranslatedTelugu: text('content_translated_telugu'),
+    contentTranslatedHindi: text('content_translated_hindi'),
     contentTranslatedEnglish: text('content_translated_english'),
+    contentTranslatedPunjabi: text('content_translated_punjabi'),
     images: jsonb('images').$type<string[]>().default([]),
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
     nsfwLevel: nsfwLevelEnum('nsfw_level').default('normal').notNull(),
@@ -236,8 +238,9 @@ export const comments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     content: text('content').notNull(),
-    contentTranslatedTelugu: text('content_translated_telugu'),
+    contentTranslatedHindi: text('content_translated_hindi'),
     contentTranslatedEnglish: text('content_translated_english'),
+    contentTranslatedPunjabi: text('content_translated_punjabi'),
     parentCommentId: uuid('parent_comment_id'),
     upvotes: integer('upvotes').default(0).notNull(),
     downvotes: integer('downvotes').default(0).notNull(),
