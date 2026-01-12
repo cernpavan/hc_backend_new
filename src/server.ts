@@ -1,24 +1,24 @@
-import express, { Express, Request, Response, NextFunction } from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
 import compression from 'compression';
-import rateLimit from 'express-rate-limit';
+import cors from 'cors';
 import dotenv from 'dotenv';
-import { connectDB, checkDBConnection } from './config/database.js';
-import { logger } from './utils/logger.js';
+import express, { Express, NextFunction, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import { checkDBConnection, connectDB } from './config/database.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { logger } from './utils/logger.js';
 
 // Route imports
+import adminRoutes from './routes/admin.routes.js';
 import authRoutes from './routes/auth.routes.js';
-import postRoutes from './routes/post.routes.js';
 import commentRoutes from './routes/comment.routes.js';
+import communityRoutes from './routes/community.routes.js';
+import feedRoutes from './routes/feed.routes.js';
+import postRoutes from './routes/post.routes.js';
 import reactionRoutes from './routes/reaction.routes.js';
 import reportRoutes from './routes/report.routes.js';
 import translationRoutes from './routes/translation.routes.js';
 import userRoutes from './routes/user.routes.js';
-import adminRoutes from './routes/admin.routes.js';
-import feedRoutes from './routes/feed.routes.js';
-import communityRoutes from './routes/community.routes.js';
 
 dotenv.config();
 
@@ -158,7 +158,7 @@ const startServer = async () => {
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
+    app.listen(Number(PORT), '0.0.0.0', () => {
       logger.info(`Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
     });
   } catch (error) {
