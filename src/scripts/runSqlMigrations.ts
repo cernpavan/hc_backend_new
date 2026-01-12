@@ -1,13 +1,12 @@
 import dotenv from 'dotenv';
 import { readFileSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { join } from 'path';
 import { Pool } from 'pg';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+// Use process.cwd() for CommonJS compatibility
+const projectRoot = process.cwd();
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -38,9 +37,9 @@ async function runMigrations() {
   for (const migration of migrations) {
     try {
       console.log(`Running ${migration}...`);
-      const migrationPath = join(__dirname, '../../migrations', migration);
+      const migrationPath = join(projectRoot, 'migrations', migration);
       const sqlContent = readFileSync(migrationPath, 'utf-8');
-      
+
       // Execute the entire SQL file content
       // PostgreSQL supports executing multiple statements in one query
       const client = await pool.connect();
@@ -53,10 +52,10 @@ async function runMigrations() {
       console.log(`✅ ${migration} completed\n`);
     } catch (error: any) {
       // Some errors are expected (like "table already exists")
-      if (error.message?.includes('already exists') || 
-          error.message?.includes('duplicate') ||
-          error.message?.includes('IF NOT EXISTS') ||
-          error.message?.includes('does not exist')) {
+      if (error.message?.includes('already exists') ||
+        error.message?.includes('duplicate') ||
+        error.message?.includes('IF NOT EXISTS') ||
+        error.message?.includes('does not exist')) {
         console.log(`⚠️  ${migration} skipped (already applied or not needed)\n`);
       } else {
         console.error(`❌ ${migration} failed:`, error.message);
