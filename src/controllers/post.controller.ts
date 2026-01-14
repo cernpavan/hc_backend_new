@@ -1,10 +1,12 @@
-import { Request, Response, NextFunction } from 'express';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { Request, Response } from 'express';
 import { validationResult } from 'express-validator';
-import { eq, and, desc, count, sql } from 'drizzle-orm';
-import { db, posts, users, communities } from '../config/database.js';
-import { ApiError, asyncHandler } from '../middleware/errorHandler.js';
+import { communities, db, posts } from '../config/database.js';
+import { cache } from '../config/redis.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { ApiError, asyncHandler } from '../middleware/errorHandler.js';
 import { uploadToStorage } from '../services/storage.service.js';
+
 
 // Get posts with pagination
 export const getPosts = asyncHandler(
@@ -178,6 +180,12 @@ export const createPost = asyncHandler(
         username: req.user!.username,
       },
     };
+
+    // Invalidate feed caches so new post appears immediately
+    await Promise.all([
+      cache.delPattern('feed:*'),
+      cache.delPattern('count:*'),
+    ]);
 
     res.status(201).json({
       success: true,
